@@ -1,5 +1,5 @@
 name: Up Finance
-version: "0.6.1"
+version: "0.7.0"
 slug: up_finance
 description: Stores your Up Bank transactions locally and builds a spending dashboard
 url: https://github.com/Snawboll/up-finance-ha
@@ -27,6 +27,7 @@ options:
   sync_interval_minutes: 30
   large_transaction_threshold: 200
   reserve_saver: Savings
+  transaction_events: true
   float_target: 0
   float_account: ""
   reconcile_button: input_button.up_finance_reconciled
@@ -41,6 +42,7 @@ schema:
   sync_interval_minutes: int(5,1440)
   large_transaction_threshold: float(0,)
   reserve_saver: str?
+  transaction_events: bool?
   float_target: float(0,)?
   float_account: str?
   reconcile_button: str?

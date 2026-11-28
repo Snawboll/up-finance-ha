@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .db import Database
+from .events import announce
 from .ha import HomeAssistant
 from .metrics import Metrics
 from .reconcile import Reconciler
@@ -50,6 +51,7 @@ def load_options() -> dict:
     opts.setdefault("ignore_payees", [])
     opts.setdefault("payee_rules", [])
     opts.setdefault("reserve_saver", "Savings")
+    opts.setdefault("transaction_events", True)
     opts.setdefault("float_target", 0)
     opts.setdefault("float_account", "")
     opts.setdefault("reconcile_button", "input_button.up_finance_reconciled")
@@ -142,6 +144,11 @@ def main() -> None:
                 ha.publish(metrics)
             except Exception as e:
                 log.warning("Publishing sensors failed: %s", e)
+            if opts["transaction_events"]:
+                try:
+                    announce(db, tz, ha.fire_event)
+                except Exception as e:
+                    log.warning("Announcing transactions failed: %s", e)
             return result
 
     if args.once:
