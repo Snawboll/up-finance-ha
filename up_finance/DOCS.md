@@ -26,6 +26,7 @@ spending sensors, and puts a **Finance** dashboard in the sidebar.
 | `float_target` | The float you keep in the spending account, in dollars (e.g. `1000`). Turns on the float gap in **To reconcile**. `0` (default) still lists the items, without a target. |
 | `float_account` | The spending account to reconcile, matched by name (default: the first joint spending account, e.g. `2Up Spending`). |
 | `reconcile_button` | A Home Assistant button that marks the account as reconciled when pressed (default `input_button.up_finance_reconciled`). See below. |
+| `transaction_events` | Fire an `up_finance_transaction` event in Home Assistant for each new or changed transaction (default on). See below. |
 | `large_transaction_threshold` | Spending at or above this many dollars is listed as a large transaction (default 200). |
 | `budgets` | Optional monthly budgets, keyed by Up category id. |
 | `log_level` | `debug`, `info`, `warning` or `error`. |
@@ -160,6 +161,34 @@ top-ups go from there into the other savers. Spending doesn't depend on when pay
 
 Fortnights line up with the most recent automatic top-up into any saver. The calendar-month charts
 are still there, in **Monthly view** at the bottom of the page.
+
+## Transaction events
+
+After each sync, every new transaction from the last 3 days, and every one whose amount or status
+changed (pending to settled), is fired as an `up_finance_transaction` event. Each is fired once,
+even across restarts. Transfers between your own accounts (covers, top-ups) aren't included.
+
+```yaml
+event_type: up_finance_transaction
+data:
+  id: 7f3c…                 # Up's transaction id
+  created_at: "2026-11-28T10:42:11+11:00"
+  date: "2026-11-28"
+  merchant: Woolworths
+  raw_text: WOOLWORTHS 11181, WODEN
+  amount: -412.4            # dollars; negative = money out
+  status: HELD              # or SETTLED
+  category: groceries
+  category_name: Groceries
+  kind: spending            # spending, income or allowance
+  account: 2Up Spending
+  covered_by: "🛒 Daily Expenses"   # the saver that covered it, if known
+  update: false             # true when this transaction was announced before
+```
+
+Use it in automations, for example a notification for any purchase over $200. The Household
+Shopping integration uses it to link supermarket payments to the shop they paid for, and to split
+off any cash out. Turn it off with `transaction_events: false`.
 
 ## Sensors
 

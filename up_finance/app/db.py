@@ -81,6 +81,15 @@ CREATE TABLE IF NOT EXISTS transaction_tags (
     PRIMARY KEY (transaction_id, tag)
 );
 
+-- Transactions already announced to Home Assistant as up_finance_transaction
+-- events (app/events.py), so none fires twice.
+CREATE TABLE IF NOT EXISTS announced (
+    transaction_id TEXT PRIMARY KEY,
+    status TEXT,
+    amount_cents INTEGER,
+    announced_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sync_state (
     key TEXT PRIMARY KEY,
     value TEXT

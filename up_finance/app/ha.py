@@ -64,6 +64,16 @@ class HomeAssistant:
                 return None
             raise
 
+    def fire_event(self, event_type: str, data: dict) -> bool:
+        """Fire a Home Assistant event. True if Home Assistant accepted it."""
+        if not self.enabled:
+            return False
+        try:
+            return self._request("POST", f"/events/{event_type}", data) is not None
+        except Exception as e:  # HA restarting etc.: try again after the next sync
+            log.warning("Firing %s failed: %s", event_type, e)
+            return False
+
     def canary_missing(self) -> bool:
         if not self.enabled:
             return False

@@ -62,3 +62,8 @@
 ## 0.6.1
 - The first press of a newly created reconcile button now marks the account as reconciled
   (it was only remembered, because a never-pressed button has no time yet).
+
+## 0.7.0
+- `up_finance_transaction` events: each new or changed transaction (pending to settled) from the
+  last 3 days is fired once to Home Assistant after a sync, for automations and for Household
+  Shopping to link supermarket payments to shops. Option `transaction_events` (default on).
