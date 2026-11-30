@@ -87,3 +87,12 @@
   transfer, e.g. `$klongwinter`) counts as a transfer to that account, so catching up a failed
   allowance settles the missed transfer instead of showing as a purchase to cover. Other people's
   `$handles` are unchanged.
+
+## 0.8.3
+- Fortnightly plan follows changes to your top-ups straight away:
+  - A new saver counts from its first automatic top-up, if that top-up was on the household's
+    cycle day. Previously it took two top-ups.
+  - A weekly or fortnightly saver that misses a cycle drops out of the plan, because it's been
+    paused. Previously that took 45 days.
+  - The cycle day is the latest fortnightly top-up, so a monthly top-up on another day no longer
+    shifts the fortnights.

@@ -375,8 +375,31 @@ class Metrics:
         return {"series": series}
 
     # -- savers (envelopes) -------------------------------------------------
+    def _last_cycle_day(self) -> Optional[date]:
+        """The household's latest fortnightly cycle: the most recent day a saver got an automatic
+        top-up two weeks after its previous one. Monthly or yearly top-ups on other days don't
+        count. Falls back to the latest top-up of any kind."""
+        r = self._q(
+            "SELECT MAX(a.local_date) AS d FROM transactions a JOIN transactions b "
+            "ON b.account_id = a.account_id AND b.amount_cents>0 AND b.description LIKE 'Auto Transfer%' "
+            "AND julianday(a.local_date) - julianday(b.local_date) BETWEEN 13 AND 16 "
+            "WHERE a.amount_cents>0 AND a.description LIKE 'Auto Transfer%' "
+            "AND a.account_id IN (SELECT id FROM accounts WHERE type='SAVER')")
+        if not (r and r[0]["d"]):
+            r = self._q("SELECT MAX(local_date) AS d FROM transactions WHERE amount_cents>0 "
+                        "AND description LIKE 'Auto Transfer%' "
+                        "AND account_id IN (SELECT id FROM accounts WHERE type='SAVER')")
+        return date.fromisoformat(r[0]["d"]) if r and r[0]["d"] else None
+
     def _topup(self, account_id: str) -> tuple[Optional[int], Optional[str], int]:
-        """A saver's regular automatic top-up: (amount in cents, cadence, times per year)."""
+        """A saver's regular automatic top-up: (amount in cents, cadence, times per year).
+
+        The amount is the latest top-up, so a changed amount shows straight away. Two rules
+        follow the household's cycle (the latest day any saver was topped up):
+        - a new saver whose first top-up was on that day is taken to be on the same
+          fortnightly cycle, rather than waiting for a second top-up to show a pattern;
+        - a weekly or fortnightly saver that missed that day has been paused.
+        """
         topups = self._q(
             "SELECT local_date, amount_cents FROM transactions WHERE account_id=? AND amount_cents>0 "
             "AND transfer_account_id IS NOT NULL AND description LIKE 'Auto Transfer%' "
@@ -388,9 +411,15 @@ class Metrics:
             c = next((c for c in CADENCES if c[1] <= med <= c[2]), None)
             if c:
                 cadence, per_year = c[0], c[3]
+        cycle = self._last_cycle_day()
+        last = date.fromisoformat(topups[0]["local_date"]) if topups else None
+        if len(topups) == 1 and cycle and last == cycle:
+            cadence, per_year = "fortnightly", 26  # new saver, joined the latest cycle
         topup = topups[0]["amount_cents"] if topups and cadence else None
-        if topups and (self.today - date.fromisoformat(topups[0]["local_date"])).days > 45:
+        if last and (self.today - last).days > 45:
             return None, None, 0  # auto top-up has stopped
+        if cadence in ("weekly", "fortnightly") and cycle and (cycle - last).days > 2:
+            return None, None, 0  # missed the latest cycle: paused
         return topup, cadence, (per_year if topup else 0)
 
     def savers(self, months: int = 6) -> list[dict]:
@@ -476,11 +505,8 @@ class Metrics:
 
         Each is (start, end) inclusive; the last one is the current, partial fortnight.
         """
-        r = self._q("SELECT MAX(local_date) AS d FROM transactions WHERE amount_cents>0 "
-                    "AND description LIKE 'Auto Transfer%' AND account_id IN "
-                    "(SELECT id FROM accounts WHERE type='SAVER')")
         t = self.today
-        anchor = date.fromisoformat(r[0]["d"]) if r and r[0]["d"] else t - timedelta(days=t.weekday())
+        anchor = self._last_cycle_day() or t - timedelta(days=t.weekday())
         start = anchor + timedelta(days=14 * ((t - anchor).days // 14))
         return [(start - timedelta(days=14 * k), start - timedelta(days=14 * k - 13)) for k in range(n - 1, -1, -1)]
 

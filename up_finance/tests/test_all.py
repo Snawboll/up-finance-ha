@@ -224,6 +224,45 @@ class MetricsTests(unittest.TestCase):
         # no reserve configured: still works, just without the reserve block
         self.assertIsNone(Metrics(self.db, TZ, reserve_saver="", today=TODAY).plan()["reserve"])
 
+    def test_plan_follows_the_latest_cycle(self):
+        """A new saver shows from its first top-up; a changed amount shows straight away;
+        a saver that misses a cycle drops out of the plan."""
+        from fake_up import DAILY, HOLIDAY, SPENDING
+        tmp = tempfile.TemporaryDirectory()  # its own database: the class one is shared
+        self.addCleanup(tmp.cleanup)
+        db, _ = setup_db(tmp.name)
+        conn = db.connect()
+        last = conn.execute("SELECT MAX(local_date) FROM transactions WHERE account_id=? "
+                            "AND description LIKE 'Auto Transfer%'", (DAILY,)).fetchone()[0]
+        conn.close()
+
+        def topup(tid, account, day, cents):
+            with db.writer() as w:
+                w.execute(
+                    "INSERT INTO transactions(id, account_id, status, description, amount_cents, "
+                    "transfer_account_id, created_at, local_date, month) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (tid, account, "SETTLED", "Auto Transfer from 2Up Spending", cents, SPENDING,
+                     f"{day}T08:00:00+11:00", day, day[:7]))
+
+        def per_fn(today):
+            p = Metrics(db, TZ, reserve_saver="emergency fund", today=today).plan()
+            return {s["saver"]: s["per_fortnight"] for s in p["savers"]}, p["summary"]["plan_per_fortnight"]
+
+        # Holiday joins on Daily's latest cycle day: it counts straight away.
+        topup("new-holiday", HOLIDAY, last, 35000)
+        fns, total = per_fn(TODAY)
+        self.assertEqual(fns["Holiday"], 350.0)
+        self.assertEqual(fns["🛒 Daily Expenses"], 600.0)
+        self.assertEqual(total, 950.0)
+
+        # Next cycle: Holiday gets a new amount, Daily isn't topped up (paused).
+        nxt = (date.fromisoformat(last) + timedelta(days=14)).isoformat()
+        topup("next-holiday", HOLIDAY, nxt, 29000)
+        fns, total = per_fn(date.fromisoformat(nxt))
+        self.assertEqual(fns["Holiday"], 290.0)
+        self.assertIsNone(fns["🛒 Daily Expenses"])
+        self.assertEqual(total, 290.0)
+
     def test_large_and_new(self):
         large = self.m.large_transactions(30)
         self.assertIn("Apple Store", [x["merchant"] for x in large])
