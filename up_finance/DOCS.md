@@ -118,6 +118,13 @@ slip through each fortnight. **To reconcile** (at the top of the dashboard, and 
 | **Return** | A cover, or a transfer in from a saver, with no purchase to match, e.g. the same bill covered twice | Money out |
 | **Send** | A regular automatic transfer that ran in at least 3 of the last 4 cycles but not this one | Money out |
 
+Each item that is a real transaction has an **Open in Up** link to its receipt screen in the
+Up app (Up's `deepLinkURL`, used exactly as Up provides it). It's also in `sensor.up_reconcile`
+as `deep_link_url` on each item, and on the Transactions table. **The link only works on a phone
+with the Up app installed**; on a computer it does nothing. A missed automatic transfer has no
+link, because there's no transaction to open. Transactions synced before version 0.8.0 get their
+links on the first sync after upgrading (the last 120 days); older ones get them on a full resync.
+
 The list starts from when you last marked the account as reconciled. If you've never marked it,
 it starts from the last day the balance ended at or above `float_target`. An item drops off by
 itself when you deal with it:
@@ -183,6 +190,7 @@ data:
   kind: spending            # spending, income or allowance
   account: 2Up Spending
   covered_by: "🛒 Daily Expenses"   # the saver that covered it, if known
+  deep_link_url: up://…     # opens the transaction in the Up app (phone only), or null
   update: false             # true when this transaction was announced before
 ```
 
@@ -210,14 +218,19 @@ off any cash out. Turn it off with `transaction_events: false`.
 | `sensor.up_last_sync` | Time of the last successful sync |
 
 Home Assistant records history for these sensors, so you can chart them with the usual cards. The
-`report` sensors change only when the data does. If you don't want them in your history
-database, exclude them in `configuration.yaml`:
+`report` sensors and `sensor.up_reconcile` carry lists in their attributes (up to about 12 KB, kept
+under Home Assistant's 16 KB limit; a long reconcile list is cut short there and marked
+`items_truncated`, and the full list is always on the dashboard and at `/api/reconcile`). They
+change only when the data does. If you don't want them in your history database, exclude them in
+`configuration.yaml`:
 
 ```yaml
 recorder:
   exclude:
     entity_globs:
       - sensor.up_report_*
+    entities:
+      - sensor.up_reconcile
 ```
 
 ## Read-only data API (for Claude on your home network)
