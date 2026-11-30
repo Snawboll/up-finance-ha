@@ -124,7 +124,7 @@ def main() -> None:
     syncer = Syncer(db, UpClient(token), tz, str(opts["account_scope"])) if token else None
     sync_lock = threading.Lock()
 
-    def do_sync() -> dict:
+    def do_sync(full: bool = False) -> dict:
         if syncer is None:
             msg = "No Up token configured - set up_token in the add-on Configuration tab"
             with db.writer() as conn:
@@ -132,7 +132,7 @@ def main() -> None:
             raise UpAuthError(msg)
         with sync_lock:
             try:
-                result = syncer.sync()
+                result = syncer.sync(full=full)
                 with db.writer() as conn:
                     db.set_state(conn, "last_error", "")
             except Exception as e:

@@ -190,6 +190,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/sync":
             if not self.app.trigger_sync:
                 return self._error(503, "Sync not available")
+            if data.get("full"):
+                # A full resync re-downloads all history (minutes), so it runs in the
+                # background; progress is at /api/health. Not from the read-only LAN API.
+                if self.mode == "lan":
+                    return self._error(403, "Start a full resync from Home Assistant or the dashboard")
+                if (self.app.sync_progress or {}).get("running"):
+                    return self._error(409, "A sync is already running")
+                threading.Thread(target=self._full_sync, name="full-resync", daemon=True).start()
+                return self._json({"started": True, "full": True}, 202)
             try:
                 return self._json(self.app.trigger_sync())
             except Exception as e:
@@ -215,6 +224,12 @@ class Handler(BaseHTTPRequestHandler):
             except sqlite3.Error as e:
                 return self._error(400, f"SQL error: {e}")
         return self._error(404, "Not found")
+
+    def _full_sync(self) -> None:
+        try:
+            self.app.trigger_sync(full=True)
+        except Exception:
+            log.exception("Full resync failed")
 
     def _mark_reconciled(self, data: dict) -> dict:
         """Record that the spending account is reconciled up to now (or {"at": ISO time}).
