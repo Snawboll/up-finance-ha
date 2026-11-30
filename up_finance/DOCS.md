@@ -168,7 +168,10 @@ top-ups go from there into the other savers. Spending doesn't depend on when pay
   add-on couldn't match to its purchase still counts for its saver. The category breakdown and
   purchase list do rely on matching, so they can include the odd purchase a saver did pay for.
 
-Fortnights line up with the most recent automatic top-up into any saver. The calendar-month charts
+Fortnights line up with the most recent fortnightly automatic top-up into a saver (the cycle day).
+Each saver's top-up is its latest automatic transfer, so a changed amount shows straight away. A new
+saver counts from its first top-up on the cycle day; a weekly or fortnightly saver that misses the
+cycle day is treated as paused and leaves the plan. The calendar-month charts
 are still there, in **Monthly view** at the bottom of the page.
 
 ## Transaction events
