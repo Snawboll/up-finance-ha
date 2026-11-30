@@ -76,3 +76,8 @@
 - Database: new `deep_link_url` column, added to existing databases automatically. The first sync
   after upgrading re-fetches the last 120 days once to fill it in, with no full resync.
 - `sensor.up_reconcile` keeps its item list under about 12 KB (`items_truncated`, `items_shown`).
+
+## 0.8.1
+- Full resync on request: `POST /api/sync` with `{"full": true}` (through Home Assistant only, not the
+  LAN API) re-downloads all history in the background, e.g. to give old transactions their
+  "Open in Up" links.

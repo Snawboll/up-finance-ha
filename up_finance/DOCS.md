@@ -123,7 +123,9 @@ Up app (Up's `deepLinkURL`, used exactly as Up provides it). It's also in `senso
 as `deep_link_url` on each item, and on the Transactions table. **The link only works on a phone
 with the Up app installed**; on a computer it does nothing. A missed automatic transfer has no
 link, because there's no transaction to open. Transactions synced before version 0.8.0 get their
-links on the first sync after upgrading (the last 120 days); older ones get them on a full resync.
+links on the first sync after upgrading (the last 120 days); older ones get them on a full resync:
+`POST /api/sync` with `{"full": true}` through Home Assistant (it re-downloads all your history in
+the background, which takes a few minutes; progress is at `/api/health`).
 
 The list starts from when you last marked the account as reconciled. If you've never marked it,
 it starts from the last day the balance ended at or above `float_target`. An item drops off by

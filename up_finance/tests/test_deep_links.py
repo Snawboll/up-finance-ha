@@ -182,3 +182,60 @@ class SurfacedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullResyncTests(unittest.TestCase):
+    """POST /api/sync {"full": true}: re-downloads everything (e.g. to fill in deep links)."""
+
+    def setUp(self):
+        import threading
+        import urllib.error
+        import urllib.request
+
+        from app.web import App, serve
+
+        self.urllib = urllib
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self.tmp.name) / "f.db")
+        self.calls: list[dict] = []
+        self.done = threading.Event()
+
+        def trigger(full: bool = False) -> dict:
+            self.calls.append({"full": full})
+            self.done.set()
+            return {"ok": True}
+
+        app = App(self.db, Metrics(self.db, TZ), "k" * 24, trigger)
+        self.dev = serve(app, 0, "dev", host="127.0.0.1")
+        self.lan = serve(app, 0, "lan", host="127.0.0.1")
+
+    def tearDown(self):
+        self.dev.shutdown()
+        self.lan.shutdown()
+        self.tmp.cleanup()
+
+    def post(self, server, body: bytes, headers=None):
+        url = f"http://127.0.0.1:{server.server_address[1]}/api/sync"
+        req = self.urllib.request.Request(url, data=body, headers={"Content-Type": "application/json",
+                                                                   **(headers or {})})
+        try:
+            with self.urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except self.urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_full_resync_runs_in_background(self):
+        code, body = self.post(self.dev, b'{"full": true}')
+        self.assertEqual((code, body), (202, {"started": True, "full": True}))
+        self.assertTrue(self.done.wait(5))
+        self.assertEqual(self.calls, [{"full": True}])
+
+    def test_normal_sync_unchanged(self):
+        code, body = self.post(self.dev, b"{}")
+        self.assertEqual((code, body), (200, {"ok": True}))
+        self.assertEqual(self.calls, [{"full": False}])
+
+    def test_not_from_the_lan_api(self):
+        code, _ = self.post(self.lan, b'{"full": true}', {"Authorization": "Bearer " + "k" * 24})
+        self.assertEqual(code, 403)
+        self.assertEqual(self.calls, [])
