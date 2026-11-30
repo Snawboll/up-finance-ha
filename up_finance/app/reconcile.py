@@ -185,7 +185,7 @@ class Reconciler:
             item = {"id": t["id"], "date": t["local_date"], "_ts": t["_ts"], "payee": payee or t["description"],
                     "amount": _d(cents), "_cents": cents, "effect": _d(effect), "action": action,
                     "suggested": suggested, "status": t.get("status"), "category": t.get("category"),
-                    "note": note}
+                    "note": note, "deep_link_url": t.get("deep_link_url")}
             item.update(extra or {})
             items.append(item)
             return item
@@ -237,7 +237,9 @@ class Reconciler:
         for miss in self._missed_transfers(txns, start):
             add(miss["txn"], "transfer", miss["cents"], -miss["cents"], miss["name"],
                 f"Usual automatic transfer missing from the {miss['cycle']} cycle",
-                payee=f"Transfer to {miss['name']}", extra={"_dest": miss["dest"], "id": miss["key"]})
+                payee=f"Transfer to {miss['name']}",
+                # A missed transfer has no transaction of its own to open in Up.
+                extra={"_dest": miss["dest"], "id": miss["key"], "deep_link_url": None})
 
         # 5. Settle items with transfers out made after them.
         outs = [t for t in after if t["amount_cents"] < 0 and t["transfer_account_id"]

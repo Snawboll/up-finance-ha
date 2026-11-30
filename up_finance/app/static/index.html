@@ -94,6 +94,7 @@ summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
 .empty { color: var(--muted); padding: 12px 0; }
 .error { color: var(--bad); }
 .pos { color: var(--good); }
+a.uplink { font-size: 12px; color: var(--s1); white-space: nowrap; margin-left: 4px; }
 h3.group { font-size: 13px; font-weight: 600; margin: 16px 0 2px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 8px; }
 @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
@@ -239,6 +240,11 @@ const PARENT_SLOT = { "good-life": 1, "home": 2, "personal": 3, "transport": 4, 
 const SERIES = n => `var(--s${n})`;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Up's in-app receipt link, used exactly as the API returned it (only HTML-escaped).
+// Shown only when present and not a script/data URL. Opens the Up app on a phone that has it.
+const UNSAFE_SCHEME = /^\s*(javascript|data|vbscript):/i;
+const upLink = url => url && !UNSAFE_SCHEME.test(url)
+  ? ` <a class="uplink" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Up</a>` : "";
 const money0 = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 const money2 = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
 const fmt0 = v => money0.format(v || 0);
@@ -470,7 +476,7 @@ async function loadTransactions() {
   const p = new URLSearchParams({ q: $("tx-q").value, month: $("tx-month").value, category: $("tx-cat").value, kind: $("tx-kind").value, limit: 200 });
   const rows = await api("api/transactions?" + p);
   $("tx").innerHTML = table([
-    { label: "Date", num: 1, get: r => shortDate(r.local_date) }, { label: "Description", html: r => esc(r.description) + (r.status === "HELD" ? ` <span class="pill">pending</span>` : "") + (r.message ? `<div class="sub">${esc(r.message)}</div>` : "") },
+    { label: "Date", num: 1, get: r => shortDate(r.local_date) }, { label: "Description", html: r => esc(r.description) + (r.status === "HELD" ? ` <span class="pill">pending</span>` : "") + upLink(r.deep_link_url) + (r.message ? `<div class="sub">${esc(r.message)}</div>` : "") },
     { label: "Category", get: r => r.kind === "transfer" ? "Transfer" : r.category_name }, { label: "Account", get: r => r.account_name },
     { label: "Amount", num: 1, html: r => `<span class="${r.amount > 0 ? "pos" : ""}">${fmt2(r.amount)}</span>` },
   ], rows);
@@ -491,7 +497,7 @@ function renderReconcile(r) {
       (Math.abs(off) < 0.005 ? " ✓ exactly on the float" : ` (${fmt2(Math.abs(off))} ${off > 0 ? "over" : "under"} — something else moved money)`) + `</div>`;
   $("recon-table").innerHTML = r.count ? table([
     { label: "Date", num: 1, get: x => shortDate(x.date) },
-    { label: "Payee", html: x => esc(x.payee) + (x.status === "HELD" ? ` <span class="pill">pending</span>` : "") + (x.note ? `<div class="sub">${esc(x.note)}</div>` : "") },
+    { label: "Payee", html: x => esc(x.payee) + (x.status === "HELD" ? ` <span class="pill">pending</span>` : "") + upLink(x.deep_link_url) + (x.note ? `<div class="sub">${esc(x.note)}</div>` : "") },
     { label: "Do this", html: x => `${RECON_ACTION[x.action]} ${x.suggested ? esc(x.suggested) : "<span class=\"sub\">a saver</span>"}` },
     { label: "Amount", num: 1, html: x => `<span class="${x.effect > 0 ? "pos" : ""}">${x.effect > 0 ? "+" : "−"}${fmt2(x.amount)}</span>` },
   ], r.items) : `<div class="empty">Nothing to reconcile.</div>`;

@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     card_method TEXT,
     txn_type TEXT,
     note TEXT,
-    updated_at TEXT
+    updated_at TEXT,
+    deep_link_url TEXT              -- Up's in-app receipt link (attributes.deepLinkURL), may be NULL
 );
 CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(local_date);
 CREATE INDEX IF NOT EXISTS idx_txn_month ON transactions(month);
@@ -146,6 +147,20 @@ LEFT JOIN accounts sv ON sv.id = cl.saver_id;
 """
 
 
+# Columns added after the first release: (table, column, type). CREATE TABLE IF NOT
+# EXISTS doesn't add them to an existing database, so they're added here.
+_ADDED_COLUMNS = [
+    ("transactions", "deep_link_url", "TEXT"),
+]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, kind in _ADDED_COLUMNS:
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if existing and column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+
 class Database:
     def __init__(self, path: str | Path):
         self.path = str(path)
@@ -153,6 +168,7 @@ class Database:
         self._write_lock = threading.Lock()
         self.rules: list = []
         with closing(self.connect()) as conn:
+            _migrate(conn)
             conn.executescript(SCHEMA)
             conn.commit()
 

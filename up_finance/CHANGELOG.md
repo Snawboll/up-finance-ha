@@ -67,3 +67,12 @@
 - `up_finance_transaction` events: each new or changed transaction (pending to settled) from the
   last 3 days is fired once to Home Assistant after a sync, for automations and for Household
   Shopping to link supermarket payments to shops. Option `transaction_events` (default on).
+
+## 0.8.0
+- **Open in Up:** each transaction keeps Up's `deepLinkURL` (the receipt screen in the Up app).
+  To reconcile and the Transactions table show an "Open in Up" link (phone with the Up app only);
+  it's also `deep_link_url` on `sensor.up_reconcile` items, `/api/reconcile`, `/api/transactions`
+  and `up_finance_transaction` events.
+- Database: new `deep_link_url` column, added to existing databases automatically. The first sync
+  after upgrading re-fetches the last 120 days once to fill it in, with no full resync.
+- `sensor.up_reconcile` keeps its item list under about 12 KB (`items_truncated`, `items_shown`).

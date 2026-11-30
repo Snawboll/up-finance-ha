@@ -38,7 +38,7 @@ def pending(db: Database, tz: ZoneInfo, today: Optional[date] = None) -> list[di
         rows = conn.execute(
             """SELECT f.id, f.created_at, f.settled_at, f.local_date, f.description, f.raw_text, f.message,
                       f.amount_cents, f.status, f.category, f.parent_category, f.kind, f.account_name,
-                      f.covered_by, a.status AS seen_status, a.amount_cents AS seen_amount
+                      f.covered_by, f.deep_link_url, a.status AS seen_status, a.amount_cents AS seen_amount
                FROM flows f LEFT JOIN announced a ON a.transaction_id = f.id
                WHERE f.local_date >= ? AND f.kind != 'transfer'
                  AND (a.transaction_id IS NULL OR a.status IS NOT f.status
@@ -67,6 +67,7 @@ def pending(db: Database, tz: ZoneInfo, today: Optional[date] = None) -> list[di
             "kind": r["kind"],
             "account": r["account_name"],
             "covered_by": r["covered_by"],
+            "deep_link_url": r["deep_link_url"],
             "update": r["seen_status"] is not None or r["seen_amount"] is not None,
         })
     return out

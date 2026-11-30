@@ -667,7 +667,7 @@ class Metrics:
         params += [max(1, min(limit, 2000)), max(0, offset)]
         rows = self._q(
             f"""SELECT id, local_date, description, amount_cents, category, parent_category, kind,
-                       status, account_name, message, note FROM flows WHERE {' AND '.join(where)}
+                       status, account_name, message, note, deep_link_url FROM flows WHERE {' AND '.join(where)}
                 ORDER BY created_at DESC LIMIT ? OFFSET ?""",
             params,
         )

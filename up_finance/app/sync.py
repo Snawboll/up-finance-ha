@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 
 SHORT_WINDOW_DAYS = 14
 LONG_WINDOW_DAYS = 90
+BACKFILL_DAYS = 120  # deep links for everything reconciling can show (reconcile.LOOKBACK_DAYS)
 
 
 def _cents(money: Optional[dict]) -> Optional[int]:
@@ -68,6 +69,9 @@ def parse_transaction(raw: dict, tz: ZoneInfo) -> tuple[dict, list[str]]:
         "card_method": (a.get("cardPurchaseMethod") or {}).get("method"),
         "txn_type": a.get("transactionType"),
         "note": (a.get("note") or {}).get("text"),
+        # Up's link to the transaction's receipt screen in the app. Optional: kept
+        # exactly as returned, or None if the API leaves it out.
+        "deep_link_url": a.get("deepLinkURL") or None,
     }
     tags = [t["id"] for t in ((rel.get("tags") or {}).get("data") or [])]
     return row, tags
@@ -78,12 +82,15 @@ TXN_COLUMNS = [
     "currency", "foreign_amount_cents", "foreign_currency", "round_up_cents",
     "cashback_cents", "category_id", "parent_category_id", "transfer_account_id",
     "created_at", "settled_at", "local_date", "month", "card_method", "txn_type", "note",
+    "deep_link_url",
 ]
 _UPSERT_TXN = (
     f"INSERT INTO transactions ({', '.join(TXN_COLUMNS)}, updated_at) "
     f"VALUES ({', '.join('?' * len(TXN_COLUMNS))}, ?) "
     "ON CONFLICT(id) DO UPDATE SET "
-    + ", ".join(f"{c}=excluded.{c}" for c in TXN_COLUMNS[1:])
+    + ", ".join(f"{c}=excluded.{c}" for c in TXN_COLUMNS[1:] if c != "deep_link_url")
+    # A later fetch without a deep link keeps the one already stored.
+    + ", deep_link_url=COALESCE(excluded.deep_link_url, transactions.deep_link_url)"
     + ", updated_at=excluded.updated_at"
 )
 
@@ -132,8 +139,13 @@ class Syncer:
         has_history = self.db.get_state("full_sync_at") is not None
         last_long = self.db.get_state("long_window_date")
         since: Optional[datetime] = None
+        backfill = has_history and self.db.get_state("deep_links_backfilled") is None
         if has_history and not full:
             days = LONG_WINDOW_DAYS if last_long != today else SHORT_WINDOW_DAYS
+            if backfill:
+                # Once, after upgrading: re-fetch far enough back to give recent
+                # transactions their deep links, without a full resync.
+                days = max(days, BACKFILL_DAYS)
             since = now - timedelta(days=days)
 
         since_param = since.isoformat(timespec="seconds") if since else None
@@ -221,6 +233,7 @@ class Syncer:
             elif (now - since).days >= LONG_WINDOW_DAYS:
                 self.db.set_state(conn, "long_window_date", today)
             self.db.set_state(conn, "last_sync_at", now_iso)
+            self.db.set_state(conn, "deep_links_backfilled", now_iso)
 
         result = {
             "mode": "full" if since is None else f"{(now - since).days}d window",

@@ -29,7 +29,7 @@ def _money(cents: int) -> dict:
 
 def make_txn(tid: str, when: datetime, desc: str, cents: int, account: str = SPENDING,
              category: Optional[str] = None, transfer: Optional[str] = None, status: str = "SETTLED",
-             message: Optional[str] = None) -> dict:
+             message: Optional[str] = None, deep_link: bool = True) -> dict:
     rel = {
         "account": {"data": {"type": "accounts", "id": account}},
         "transferAccount": {"data": {"type": "accounts", "id": transfer} if transfer else None},
@@ -45,6 +45,7 @@ def make_txn(tid: str, when: datetime, desc: str, cents: int, account: str = SPE
             "amount": _money(cents), "foreignAmount": None, "cardPurchaseMethod": None,
             "settledAt": when.isoformat() if status == "SETTLED" else None,
             "createdAt": when.isoformat(), "transactionType": None, "note": None,
+            **({"deepLinkURL": f"up://transaction/{tid}"} if deep_link else {}),
         },
         "relationships": rel,
     }

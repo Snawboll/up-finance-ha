@@ -134,20 +134,30 @@ def _info(name: str, state, icon: str, **extra) -> tuple:
     return state, attrs
 
 
+RECONCILE_ITEMS_BYTES = 12_000  # leaves room for the other attributes under HA's 16 KB
+
+
 def reconcile_sensors(rec: Reconciler) -> dict[str, tuple]:
     r = rec.report()
     if not r.get("enabled"):
         return {}
     s: dict[str, tuple] = {}
-    items = [{k: i[k] for k in ("date", "payee", "amount", "action", "suggested", "note", "status")}
+    items = [{k: i.get(k) for k in ("date", "payee", "amount", "action", "suggested", "note", "status",
+                                    "deep_link_url")}
              for i in r["items"]]
+    # Home Assistant drops state attributes over 16 KB, so keep the list well under it;
+    # the full list is always at /api/reconcile.
+    truncated = r["items_truncated"]
+    while items and len(json.dumps(items, default=str)) > RECONCILE_ITEMS_BYTES:
+        items.pop()
+        truncated = True
     s[PREFIX + "reconcile"] = _info(
         "Up payments to reconcile", r["count"], "mdi:scale-balance",
         unit_of_measurement="items", state_class="measurement",
         account=r["account"], balance=r["balance"], float_target=r["float_target"], gap=r["gap"],
         since=r["since"], since_source=r["since_source"], totals=r["totals"], net_effect=r["net_effect"],
         projected_balance=r["projected_balance"], off_by=r["off_by"], items=items,
-        items_truncated=r["items_truncated"])
+        items_truncated=truncated, items_shown=len(items))
     if r["float_target"]:
         s[PREFIX + "float_gap"] = _money(
             f"Up {r['account']} float gap", r["gap"], "mdi:wallet-plus",
