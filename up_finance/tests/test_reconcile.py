@@ -83,6 +83,36 @@ def build(tmp: str) -> Database:
     return db
 
 
+class PayAnyoneTests(unittest.TestCase):
+    """A failed allowance caught up by Pay Anyone to the same $handle settles the missed transfer."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = build(self.tmp.name)
+        with self.db.writer() as conn:
+            # The 21 Nov catch-up, made as Pay Anyone: Up gives it no transfer account.
+            conn.execute("UPDATE transactions SET description='$klongwinter', transfer_account_id=NULL "
+                         "WHERE description='Transfer to $klongwinter'")
+            # Someone else's $handle stays an ordinary payment.
+            conn.execute("INSERT INTO transactions(id, account_id, status, description, amount_cents, "
+                         "created_at, local_date, month) VALUES ('friend', ?, 'SETTLED', '$thusus', -4500, "
+                         "'2026-11-20T10:00:00+11:00', '2026-11-20', '2026-11')", (SP,))
+        self.rec = Reconciler(self.db, TZ, 1000, "2up spending", reserve_saver="Savings", today=TODAY)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_catch_up_settles_a_missed_transfer(self):
+        items = self.rec.report()["items"]
+        payees = [i["payee"] for i in items]
+        self.assertNotIn("$klongwinter", payees)  # not a purchase to cover
+        missed = [i for i in items if i["action"] == "transfer"]
+        self.assertEqual(len(missed), 1)  # two cycles missed, one caught up (as before)
+        self.assertIn("19 Nov", missed[0]["note"])
+        friend = next(i for i in items if i["payee"] == "$thusus")
+        self.assertEqual(friend["action"], "cover")
+
+
 class SubsetSumTests(unittest.TestCase):
     def test_subset_sum(self):
         self.assertEqual(subset_sum(500, [("a", 200), ("b", 500)]), ["b"])

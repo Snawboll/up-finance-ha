@@ -81,3 +81,9 @@
 - Full resync on request: `POST /api/sync` with `{"full": true}` (through Home Assistant only, not the
   LAN API) re-downloads all history in the background, e.g. to give old transactions their
   "Open in Up" links.
+
+## 0.8.2
+- Reconcile: a Pay Anyone payment to one of your own `$handles` (the destination of an automatic
+  transfer, e.g. `$klongwinter`) counts as a transfer to that account, so catching up a failed
+  allowance settles the missed transfer instead of showing as a purchase to cover. Other people's
+  `$handles` are unchanged.

@@ -84,6 +84,27 @@ def subset_sum(target: int, items: list[tuple[str, int]], max_states: int = 200_
     return None
 
 
+def _own_handle_payments(txns: list[dict]) -> None:
+    """Treat a Pay Anyone payment to one of our own $handles as a transfer to that account.
+
+    Paying "$klongwinter" by Pay Anyone (e.g. to catch up a failed allowance) reaches the
+    same personal account as "Auto Transfer to $klongwinter", but Up records it with no
+    transfer account, so it would look like a purchase. A payment whose payee is the
+    destination of one of our automatic transfers is mapped to that account, so it settles
+    the missed transfer instead of asking for a cover. Other people's $handles are untouched.
+    """
+    handles: dict[str, str] = {}
+    for t in txns:
+        desc = str(t["description"] or "")
+        if t["transfer_account_id"] and t["amount_cents"] < 0 and desc.startswith("Auto Transfer to "):
+            handles[_alnum(desc[len("Auto Transfer to "):])] = t["transfer_account_id"]
+    for t in txns:
+        dest = handles.get(_alnum(t["description"]))
+        if dest and not t["transfer_account_id"] and t["amount_cents"] < 0:
+            t["transfer_account_id"] = dest
+            t["kind"] = "allowance"
+
+
 class Reconciler:
     def __init__(self, db: Database, tz: ZoneInfo, float_target: float = 0.0, account: str = "",
                  reserve_saver: str = "Savings", today: Optional[date] = None):
@@ -173,6 +194,7 @@ class Reconciler:
         for t in txns:
             t["_ts"] = _ts(t["created_at"])
         txns.sort(key=lambda t: (t["_ts"], t["id"]))
+        _own_handle_payments(txns)
         start, start_source = self._start(txns, balance)
         after = [t for t in txns if t["_ts"] > start]
 
