@@ -96,3 +96,12 @@
     paused. Previously that took 45 days.
   - The cycle day is the latest fortnightly top-up, so a monthly top-up on another day no longer
     shifts the fortnights.
+
+## 0.8.4
+- Reconcile: a regular transfer that ran at a new amount is no longer reported as missed. When
+  the cycle is funded by an automatic transfer in, a transfer is only reported missing if money
+  was left behind, so pausing one (and lowering the money in to match) isn't reported either. A
+  failed transfer still is.
+- Fortnightly plan: the reserve shows what's **free after its next top-up**, its balance less its
+  next scheduled transfer out, with the amount and date set aside. New sensor
+  `sensor.up_reserve_free`; `sensor.up_reserve_balance` gains `next_topup` and `next_topup_date`.

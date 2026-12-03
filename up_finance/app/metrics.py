@@ -492,6 +492,28 @@ class Metrics:
         return sorted(out, key=lambda x: (x["monthly_budget"] is None, -(x["monthly_budget"] or 0), -x["balance"]))
 
     # -- the fortnightly plan --------------------------------------------------
+    def _next_reserve_topup(self, reserve_id: str) -> Optional[tuple[int, date]]:
+        """The reserve's next scheduled transfer out (amount in cents, date): its latest
+        automatic transfer out, repeated at its usual cadence. None if it has none, or it stopped."""
+        rows = self._q(
+            "SELECT local_date, -SUM(amount_cents) AS amt FROM transactions WHERE account_id=? AND amount_cents<0 "
+            "AND description LIKE 'Auto Transfer%' GROUP BY local_date ORDER BY local_date DESC LIMIT 6",
+            (reserve_id,))
+        if len(rows) < 2:
+            return None
+        days = [date.fromisoformat(r["local_date"]) for r in rows]
+        gap = statistics.median((a - b).days for a, b in zip(days, days[1:]))
+        c = next((c for c in CADENCES if c[1] <= gap <= c[2]), None)
+        if not c:
+            return None
+        step = {"weekly": 7, "fortnightly": 14}.get(c[0])
+        nxt = days[0] + timedelta(days=step or round(365 / c[3]))
+        if (self.today - days[0]).days > 45:
+            return None  # stopped
+        while nxt < self.today:  # a run that hasn't synced yet, or was missed
+            nxt += timedelta(days=step or round(365 / c[3]))
+        return rows[0]["amt"], nxt
+
     def _find_reserve(self, savers: list[dict]) -> Optional[dict]:
         """The saver all income collects in and the fortnightly top-ups are paid from."""
         want = _alnum(self.reserve_saver)
@@ -630,6 +652,7 @@ class Metrics:
         if reserve:
             daily = self._daily_balances(rid, reserve["balance_cents"] or 0, periods[0][0])
             bal = reserve["balance_cents"] or 0
+            nxt = self._next_reserve_topup(rid)
             reserve_out = {
                 "saver": reserve["name"],
                 "balance": d(bal),
@@ -637,6 +660,10 @@ class Metrics:
                 "balance_at_start_of_fortnight": d(daily.get((periods[-1][0] - timedelta(days=1)).isoformat(),
                                                              daily.get(periods[-1][0].isoformat(), bal))),
                 "runway_fortnights": round(bal / outgoings, 1) if outgoings > 0 else None,
+                # What the reserve holds beyond its next scheduled top-up: the money that's free.
+                "next_topup": d(nxt[0]) if nxt else None,
+                "next_topup_date": nxt[1].isoformat() if nxt else None,
+                "free_after_next_topup": d(bal - nxt[0]) if nxt else None,
             }
         income_26 = self._q("SELECT COALESCE(SUM(amount_cents),0) AS s, MIN(local_date) AS f FROM flows "
                             "WHERE (kind='income' OR (kind='allowance' AND amount_cents>0)) "

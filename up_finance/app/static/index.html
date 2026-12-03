@@ -431,7 +431,14 @@ function tiles(ov, plan) {
   const t = [];
   if (r) {
     const ch = r.balance - r.balance_at_start_of_fortnight;
-    t.push([esc(r.saver), fmt0(r.balance), `<div class="delta ${ch < 0 ? "bad" : "good"}">${ch < 0 ? "▼" : "▲"} ${fmt0(Math.abs(ch))} since this fortnight started</div>`]);
+    if (r.free_after_next_topup !== null && r.free_after_next_topup !== undefined) {
+      // The headline is what's free: the reserve less what its next top-up will take.
+      const free = r.free_after_next_topup;
+      t.push([`Free in ${esc(r.saver)}`, fmt0(free),
+        `<div class="delta ${free < 0 ? "bad" : ""}">${free < 0 ? `${fmt0(-free)} short of` : `${fmt0(r.next_topup)} set aside for`} the ${esc(shortDate(r.next_topup_date))} top-up · ${fmt0(r.balance)} in all</div>`]);
+    } else {
+      t.push([esc(r.saver), fmt0(r.balance), `<div class="delta ${ch < 0 ? "bad" : "good"}">${ch < 0 ? "▼" : "▲"} ${fmt0(Math.abs(ch))} since this fortnight started</div>`]);
+    }
     t.push(["Runway", r.runway_fortnights === null ? "—" : `${r.runway_fortnights} fortnights`,
       `<div class="delta">How long the reserve would last with no income, at ${fmt0(sm.outgoings_per_fortnight)} a fortnight</div>`]);
   } else {

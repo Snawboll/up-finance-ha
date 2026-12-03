@@ -154,6 +154,8 @@ The dashboard is built around one way of running money, which suits irregular in
 commissions): every dollar of income lands in one saver, the **reserve**, and fixed fortnightly
 top-ups go from there into the other savers. Spending doesn't depend on when pay arrives.
 
+- **Free in the reserve**: its balance less its next scheduled transfer out (the next top-up), so
+  you see what's actually spare, not money already spoken for.
 - **Reserve**: its balance at the end of each fortnight, and its **runway**: how many fortnights it
   would last with no income, at the current rate of money going out.
 - **Going out per fortnight** = the savers' top-ups (the plan) + average spending outside the plan
@@ -215,6 +217,7 @@ off any cash out. Turn it off with `transaction_events: false`.
 | `sensor.up_saver_<saver>` | Paid out this month (attributes: balance, top-up, monthly budget, 3-month average, top categories) |
 | `sensor.up_home_loan_owing` | Home loan balance |
 | `sensor.up_reserve_balance`, `sensor.up_reserve_runway` | The reserve saver's balance, and how many fortnights it would last with no income |
+| `sensor.up_reserve_free` | What the reserve holds beyond its next scheduled transfer out (attributes: balance, next top-up amount and date). Negative means it's short |
 | `sensor.up_outgoings_per_fortnight` | Plan + outside-the-plan average + personal (attributes: each part, income average, % covered by income) |
 | `sensor.up_outside_plan_this_fortnight` | Spending outside the plan so far this fortnight (attributes: average, top categories) |
 | `sensor.up_reconcile` | Number of payments to reconcile (attributes: balance, float, gap, totals per action, balance after reconciling, and the items) |
