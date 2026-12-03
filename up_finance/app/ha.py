@@ -249,7 +249,13 @@ def build_sensors(m: Metrics, rec: Optional[Reconciler] = None) -> dict[str, tup
         r = plan["reserve"]
         s[PREFIX + "reserve_balance"] = _money(
             "Up reserve balance", r["balance"], "mdi:safe", saver=r["saver"],
-            start_of_fortnight=r["balance_at_start_of_fortnight"], runway_fortnights=r["runway_fortnights"])
+            start_of_fortnight=r["balance_at_start_of_fortnight"], runway_fortnights=r["runway_fortnights"],
+            next_topup=r.get("next_topup"), next_topup_date=r.get("next_topup_date"))
+        if r.get("free_after_next_topup") is not None:
+            s[PREFIX + "reserve_free"] = _money(
+                "Up reserve free after next top-up", r["free_after_next_topup"], "mdi:cash-check",
+                saver=r["saver"], balance=r["balance"], next_topup=r["next_topup"],
+                next_topup_date=r["next_topup_date"])
         s[PREFIX + "reserve_runway"] = _info(
             "Up reserve runway", r["runway_fortnights"], "mdi:timer-sand",
             unit_of_measurement="fortnights", state_class="measurement",

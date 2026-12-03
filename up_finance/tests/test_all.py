@@ -263,6 +263,34 @@ class MetricsTests(unittest.TestCase):
         self.assertIsNone(fns["🛒 Daily Expenses"])
         self.assertEqual(total, 290.0)
 
+    def test_reserve_free_after_next_topup(self):
+        """The reserve's next scheduled transfer out is set aside; what's left is free."""
+        from fake_up import SAVER, SPENDING
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db, _ = setup_db(tmp.name)
+        conn = db.connect()
+        saver = conn.execute("SELECT name, balance_cents FROM accounts WHERE id=?", (SAVER,)).fetchone()
+        conn.close()
+        first = TODAY - timedelta(days=30)
+        with db.writer() as w:
+            for n, cents in enumerate((500000, 500000, 716000)):  # the latest amount counts
+                day = (first + timedelta(days=14 * n)).isoformat()
+                w.execute(
+                    "INSERT INTO transactions(id, account_id, status, description, amount_cents, "
+                    "transfer_account_id, created_at, local_date, month) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (f"res-{n}", SAVER, "SETTLED", "Auto Transfer to 2Up Spending", -cents, SPENDING,
+                     f"{day}T07:00:00+11:00", day, day[:7]))
+        r = Metrics(db, TZ, reserve_saver=saver["name"], today=TODAY).plan()["reserve"]
+        self.assertEqual(r["next_topup"], 7160.0)
+        self.assertEqual(r["next_topup_date"], (first + timedelta(days=42)).isoformat())
+        self.assertEqual(r["free_after_next_topup"], round(r["balance"] - 7160, 2))
+        sensors = build_sensors(Metrics(db, TZ, reserve_saver=saver["name"], today=TODAY))
+        self.assertEqual(sensors["sensor.up_reserve_free"][0], r["free_after_next_topup"])
+        # Without a scheduled transfer out of the reserve there's no figure.
+        plain = Metrics(self.db, TZ, reserve_saver="emergency fund", today=TODAY).plan()["reserve"]
+        self.assertIsNone(plain["free_after_next_topup"])
+
     def test_large_and_new(self):
         large = self.m.large_transactions(30)
         self.assertIn("Apple Store", [x["merchant"] for x in large])

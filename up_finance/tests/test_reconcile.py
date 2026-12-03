@@ -113,6 +113,43 @@ class PayAnyoneTests(unittest.TestCase):
         self.assertEqual(friend["action"], "cover")
 
 
+
+class ChangedPlanTests(unittest.TestCase):
+    """Changing a transfer's amount, or pausing one, isn't a missed transfer."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = build(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def missed(self):
+        rec = Reconciler(self.db, TZ, 1000, "2up spending", reserve_saver="Savings", today=TODAY)
+        return [i for i in rec.report()["items"] if i["action"] == "transfer"]
+
+    def test_new_amounts_and_a_pause(self):
+        with self.db.writer() as conn:
+            # 19 Nov: Bills goes up to $2,600, Sam's $100 is paused, and the money in
+            # from Savings is changed to match (2,600 + 1,400).
+            conn.execute("UPDATE transactions SET amount_cents=-260000 WHERE local_date='2026-11-19' "
+                         "AND description='Auto Transfer to Bills'")
+            conn.execute("UPDATE transactions SET amount_cents=400000 WHERE local_date='2026-11-19' "
+                         "AND description='Auto Transfer from Savings'")
+        self.assertEqual(self.missed(), [])
+
+    def test_a_failure_is_still_caught_after_a_change(self):
+        with self.db.writer() as conn:
+            # Bills changes to $2,600 and the money in rises to 4,100 (Sam's 100 still
+            # expected), but Sam's transfer fails: $100 is left behind.
+            conn.execute("UPDATE transactions SET amount_cents=-260000 WHERE local_date='2026-11-19' "
+                         "AND description='Auto Transfer to Bills'")
+            conn.execute("UPDATE transactions SET amount_cents=410000 WHERE local_date='2026-11-19' "
+                         "AND description='Auto Transfer from Savings'")
+        missed = self.missed()
+        self.assertEqual([(m["payee"], m["amount"]) for m in missed], [("Transfer to $sampocket", 100.0)])
+        self.assertIn("19 Nov", missed[0]["note"])
+
 class SubsetSumTests(unittest.TestCase):
     def test_subset_sum(self):
         self.assertEqual(subset_sum(500, [("a", 200), ("b", 500)]), ["b"])

@@ -330,7 +330,14 @@ class Reconciler:
         return bool(hit)
 
     def _missed_transfers(self, txns: list[dict], start: float) -> Iterable[dict]:
-        """Automatic transfers out that ran in most recent cycles but not in this one."""
+        """Automatic transfers out that ran in most recent cycles but not in this one.
+
+        A transfer to the same place at a new amount counts as having run (the amount was
+        changed). When the cycle is funded by an automatic transfer in (from the reserve), a
+        transfer is only reported missing if money was left behind: what came in, less what
+        went out to the usual places. A transfer that was paused, with the money in reduced to
+        match, leaves nothing behind and isn't reported. A failed one leaves its amount behind.
+        """
         auto = [t for t in txns if str(t["description"]).startswith("Auto Transfer")]
         if not auto:
             return []
@@ -353,6 +360,12 @@ class Reconciler:
             return got
 
         per_cycle = [sent(c) for c in cycles]
+
+        def funded(cycle: list[date]) -> int:
+            """Automatic transfers in that fund the cycle (e.g. from the reserve)."""
+            return sum(t["amount_cents"] for t in auto if t["amount_cents"] > 0
+                       and date.fromisoformat(t["local_date"]) in cycle)
+
         result = []
         for idx, cycle in enumerate(cycles):
             cycle_end = datetime.combine(cycle[-1], time.max, self.tz).timestamp()
@@ -360,6 +373,7 @@ class Reconciler:
                 continue
             history = per_cycle[idx - CYCLE_HISTORY:idx]
             counts: Counter = Counter(dest for h in history for dest in h)
+            candidates = []
             for dest, hits in counts.items():
                 if hits < CYCLE_MIN_HITS:
                     continue
@@ -368,13 +382,28 @@ class Reconciler:
                 if not autos:
                     continue  # only expect transfers that are normally automatic
                 usual = Counter(-t["amount_cents"] for t in autos).most_common(1)[0][0]
-                if any(-t["amount_cents"] == usual for t in per_cycle[idx].get(dest, [])):
-                    continue
+                if per_cycle[idx].get(dest):
+                    continue  # it ran, perhaps at a new amount
                 last = autos[-1]
                 name = last["transfer_name"] or str(last["description"]).replace("Auto Transfer to ", "", 1)
                 anchor = min((t for t in auto if date.fromisoformat(t["local_date"]) in cycle),
                              key=lambda t: t["_ts"])
-                result.append({"txn": anchor, "cents": usual, "name": name, "dest": dest,
-                               "cycle": cycle[0].strftime("%-d %b"),
-                               "key": f"missed-{dest}-{cycle[0].isoformat()}"})
+                candidates.append({"txn": anchor, "cents": usual, "name": name, "dest": dest,
+                                   "cycle": cycle[0].strftime("%-d %b"),
+                                   "key": f"missed-{dest}-{cycle[0].isoformat()}"})
+            money_in = funded(cycle)
+            if candidates and money_in:
+                # What went out on the cycle's own days: the automatic transfers, or for a place
+                # with none this time, a transfer made by hand instead. Other transfers (pay
+                # passed on to a saver the day before, say) aren't part of the cycle.
+                money_out = 0
+                for d in {d for h in history for d in h} | set(per_cycle[idx]):
+                    own = [t for t in per_cycle[idx].get(d, []) if date.fromisoformat(t["local_date"]) in cycle]
+                    autos_d = [t for t in own if str(t["description"]).startswith("Auto Transfer")]
+                    money_out += sum(-t["amount_cents"] for t in (autos_d or own))
+                left = money_in - money_out
+                fits = [c for c in candidates if c["cents"] <= left]
+                exact = subset_sum(left, [(c["key"], c["cents"]) for c in fits]) if left > 0 else None
+                candidates = [c for c in fits if c["key"] in exact] if exact else fits
+            result.extend(candidates)
         return result
