@@ -81,9 +81,9 @@ If neither source works, say what failed. Don't guess at numbers.
   going out (rent, BPAY, Pay Anyone). **Income** = uncategorised money coming in (salary,
   interest, money from friends). **Transfers** between the user's own Up accounts (savers,
   round-ups, 2Up) are excluded from both.
-- **This household runs on a fortnightly plan.** All income collects in a reserve saver
+- **Read it as a fortnightly plan when there is one.** All income collects in a reserve saver
   (`plan.reserve`, usually "💰 Savings") and fixed fortnightly top-ups go to the other savers.
-  Read money per fortnight, not per month: contractor income makes single months swing. The key
+  Read money per fortnight, not per month: irregular income makes single months swing. The key
   numbers are in `plan.summary`: the plan (top-ups), spending outside the plan, personal money,
   income averaged over 26 fortnights, and the reserve's runway in fortnights. Spending outside
   the plan (`plan.outside_categories`, `plan.outside_purchases`) is what drains the reserve: say
